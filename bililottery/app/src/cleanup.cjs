@@ -139,4 +139,4 @@ async function cleanupExpiredReposts(runtime, settings, options = {}) {
     return report;
 }
 
-module.exports = { recordRepost, installRepostTracking, previewExpiredReposts, cleanupExpiredReposts, deleteRepost };
+module.exports = { readLedger, recordRepost, installRepostTracking, previewExpiredReposts, cleanupExpiredReposts, deleteRepost };

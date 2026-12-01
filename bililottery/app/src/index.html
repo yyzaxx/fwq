@@ -121,10 +121,10 @@
                 </form>
                 <form class="panel form-panel settings-form summary-panel">
                     <div class="panel-heading"><div><span class="section-kicker">CLEANUP</span><h3>开奖后的转发清理</h3><p>每次启动汇总抽奖任务前，删除汇总开奖时间已超过24小时的已记录转发动态。</p></div></div>
-                    <label class="check-label"><input type="checkbox" data-setting="cleanupExpired" id="cleanupExpired"><span>启动汇总抽奖任务前自动清理</span></label>
-                    <div class="field"><label for="cleanupKeepIds">保留的动态 ID</label><textarea id="cleanupKeepIds" data-setting="cleanupKeepIds" rows="2" placeholder="原动态或自己转发的动态 ID，可用逗号或换行分隔"></textarea><small>中奖或延期活动建议保留。删掉转发可能影响领奖核验；开奖时间以汇总记录为准。</small></div>
+                    <label class="check-label"><input type="checkbox" data-setting="cleanupExpired" id="cleanupExpired"><span>启动汇总抽奖前自动清理转发和新增关注</span></label>
+                    <div class="field"><label for="cleanupKeepIds">保留的动态 ID</label><textarea id="cleanupKeepIds" data-setting="cleanupKeepIds" rows="2" placeholder="原动态或自己转发的动态 ID，可用逗号或换行分隔"></textarea><small>加入保留名单会保留相关转发和关注。中奖或延期活动建议保留。开奖时间以汇总记录为准。</small></div>
                     <div class="button-row"><button class="btn btn-secondary" type="submit">保存清理设置</button><button class="btn btn-secondary action-button" type="button" id="btn-cleanup-preview">预览可清理动态</button></div>
-                    <p class="fine-print" id="cleanup-status" role="status">尚未预览。只处理新版记录了准确转发 ID 的动态，无法可靠对应的旧动态会保留。</p>
+                    <p class="fine-print" id="cleanup-status" role="status">尚未预览。预览只列出待清理的转发。</p>
                     <div id="cleanup-items" class="summary-sources"></div>
                 </form>
                 <section class="panel summary-panel">
@@ -261,7 +261,7 @@
                     <section class="panel about-section"><h3>结构清晰，方便维护</h3><p>EXE 只包含桌面界面。外置引擎位于 engine/LotteryAutoScript，也可选择其他源码目录；账号、运行配置和记录位于 data，日志位于 logs。</p><button class="text-button" data-url="https://github.com/shanmiteko/LotteryAutoScript">访问原项目 <span>→</span></button></section>
                     <section class="panel about-section"><h3>开源与责任</h3><p>原项目采用 GPL-3.0-or-later 许可。本桌面外壳同样按 GPL-3.0-or-later 提供，不附带任何中奖保证。使用自动化互动可能触发平台风控，请自行评估并遵守平台规则。</p><button class="text-button" data-url="https://www.gnu.org/licenses/gpl-3.0">查看许可证 <span>→</span></button></section>
                 </div>
-                <section class="panel about-section"><h3>边界说明</h3><p>自动清理只处理已记录、开奖超过24小时且核对为本账号转发的动态，不取消关注。中奖检测依赖关键词，可能漏报或误报；最终结果以 B 站站内消息为准。</p></section>
+                <section class="panel about-section"><h3>边界说明</h3><p>自动清理会删除已记录、开奖超过 24 小时且核对为本账号转发的动态。助手新增的关注会在关联抽奖均开奖超过 24 小时后自动取消。中奖检测依赖关键词，可能漏报或误报；最终结果以 B 站站内消息为准。</p></section>
             </section>
         </main>
     </div>

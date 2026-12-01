@@ -8,6 +8,10 @@
 
 任务清单入口为 8799，默认转发到本机 7380。闲鱼监控入口为 8798，默认转发到本机 8000，使用应用管理员登录签发网关会话。静态页面可直接加载，业务接口和 WebSocket 使用该会话。
 
+文件上传优先使用带认证的 HTTPS `/upload/` 路由，见 [文件上传部署说明](../file-upload/README.md)。需要兼容独立 HTTP 入口时，可在服务环境中填写 `FILE_UPLOAD_HTTP_PORT`，默认部署只配置 HTTPS 路由。
+
+ClawChat 网关保留四个首页脚本和样式的压缩协商。重新部署时可按需安装 [Nginx gzip 示例](ops/nginx-gzip.conf.example)，网页 HTML 仍由网关插入设置入口。
+
 服务模板在 `site-access.service.example`。业务后端只监听本机；此基础入口为HTTP，当前源码的登录/改密码与WebSocket来源校验使用 `http://Host`。若放在HTTPS代理后，代理必须先核对真实HTTPS Origin，再对可信上游规范化HTTP Origin（WebSocket同样处理），或者另行实现受信的转发协议支持；不能仅加TLS便视为可用。公网开放前验证登录、来源校验与WebSocket转发。现有站点关闭/重启入口会重置内存会话，操作前考虑正在使用的连接。
 
 轻单与DeepSeek Harness的运行入口已移除；仓库内旧轻单源码只归档，不因安装本入口而恢复。

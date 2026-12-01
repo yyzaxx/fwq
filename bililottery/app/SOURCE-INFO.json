@@ -6,7 +6,7 @@
   "engineVersion": "2.11.3",
   "upstream": "https://github.com/shanmiteko/LotteryAutoScript",
   "license": "GPL-3.0-or-later",
-  "modifications": "服务器 Web/认证反代、旧转发不可见时跳过清理、分组失败不阻断后续互动；保留已部署源码。",
+  "modifications": "服务器 Web/认证反代、旧转发不可见时跳过清理、分组失败不阻断后续互动、记录并自动取消到期的新增关注；保留已部署源码。",
   "runtimeDataIncluded": false,
   "shellLineEndingNormalizations": [
     "bililottery/app/engine/LotteryAutoScript/script/docker/init.sh",

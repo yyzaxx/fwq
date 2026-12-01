@@ -7,7 +7,7 @@
     },
     {
       "path": "README.md",
-      "bytes": 2373
+      "bytes": 4031
     },
     {
       "path": "app/LICENSE",
@@ -19,11 +19,11 @@
     },
     {
       "path": "app/README.md",
-      "bytes": 2401
+      "bytes": 2492
     },
     {
       "path": "app/SOURCE-INFO.json",
-      "bytes": 781
+      "bytes": 826
     },
     {
       "path": "app/assets/icon.png",
@@ -247,7 +247,7 @@
     },
     {
       "path": "app/src/cleanup.cjs",
-      "bytes": 8913
+      "bytes": 8925
     },
     {
       "path": "app/src/config.cjs",
@@ -258,12 +258,16 @@
       "bytes": 5790
     },
     {
+      "path": "app/src/follow-cleanup.cjs",
+      "bytes": 8289
+    },
+    {
       "path": "app/src/index.html",
-      "bytes": 23194
+      "bytes": 25756
     },
     {
       "path": "app/src/main.cjs",
-      "bytes": 10651
+      "bytes": 10842
     },
     {
       "path": "app/src/preload.cjs",
@@ -271,7 +275,7 @@
     },
     {
       "path": "app/src/renderer.js",
-      "bytes": 13183
+      "bytes": 13377
     },
     {
       "path": "app/src/styles.css",
@@ -283,11 +287,15 @@
     },
     {
       "path": "app/src/summary-runner.cjs",
-      "bytes": 4706
+      "bytes": 5134
     },
     {
       "path": "app/test/cleanup.test.cjs",
       "bytes": 2585
+    },
+    {
+      "path": "app/test/follow-cleanup.test.cjs",
+      "bytes": 8211
     },
     {
       "path": "app/test/monitor.test.cjs",
@@ -299,19 +307,19 @@
     },
     {
       "path": "app/web/README.md",
-      "bytes": 1018
+      "bytes": 1785
     },
     {
       "path": "app/web/adapter.js",
-      "bytes": 2660
+      "bytes": 2899
     },
     {
       "path": "app/web/server.cjs",
-      "bytes": 11998
+      "bytes": 14878
     },
     {
       "path": "app/web/web.css",
-      "bytes": 1106
+      "bytes": 2803
     },
     {
       "path": "auth-proxy.cjs",

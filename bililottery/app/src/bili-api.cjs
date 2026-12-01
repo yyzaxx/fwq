@@ -1,7 +1,8 @@
 const crypto=require('node:crypto');
 const {extractCookie,DEFAULT_UA}=require('./config.cjs');
 const HOSTS=new Set(['api.bilibili.com','api.vc.bilibili.com','message.bilibili.com']);
-const validDynamicId=id=>typeof id==='string'&&/^[1-9]\d{0,21}$/.test(id);
+const validUid=id=>typeof id==='string'&&/^[1-9]\d{0,21}$/.test(id);
+const validDynamicId=validUid;
 function endpointUrl(endpoint){
  if(typeof endpoint!=='string'||endpoint.startsWith('//'))throw Error('站内接口地址无效');
  const url=new URL(endpoint,'https://api.bilibili.com');
@@ -20,7 +21,7 @@ async function send(url,cookie,signal,options={}){
 async function requestBili(endpoint,cookie,signal){return send(endpointUrl(endpoint),cookie,signal);}
 async function verifyAccount(runtime,settings,options={}){
  const cookie=extractCookie(runtime),uid=String(settings.uid||'').trim(),local=cookie.match(/(?:^|;\s*)DedeUserID=(\d+)/i)?.[1];
- if(!/^[1-9]\d{0,21}$/.test(uid))throw Error('请先填写并保存账号UID');
+ if(!validUid(uid))throw Error('请先填写并保存账号UID');
  if(local!==uid||!/(?:^|;\s*)SESSDATA=[^;]+/i.test(cookie))throw Error('当前账号与本地登录凭证不一致，请重新登录');
  const account=await (options.request||requestBili)('/x/web-interface/nav',cookie,options.signal);
  if(!account?.isLogin||String(account.mid)!==uid)throw Error('B站登录账号核对失败，请重新登录');
@@ -32,4 +33,11 @@ async function removeDynamic(id,cookie,signal){
  const url=endpointUrl('/x/dynamic/feed/operate/remove?platform=web');url.searchParams.set('csrf',csrf);
  await send(url,cookie,signal,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dyn_id_str:id})});
 }
-module.exports={requestBili,verifyAccount,validDynamicId,removeDynamic};
+async function unfollowUser(uid, cookie, signal) {
+ if (!validUid(uid)) throw Error('取关 UID 无效');
+ const csrf = cookie.match(/(?:^|;\s*)bili_jct=([^;]+)/i)?.[1];
+ if (!csrf) throw Error('登录凭证缺少 CSRF，无法取关');
+ const body = new URLSearchParams({ fid: uid, act: '2', re_src: '0', csrf });
+ await send(endpointUrl('/x/relation/modify'), cookie, signal, { method: 'POST', body });
+}
+module.exports={requestBili,verifyAccount,validUid,validDynamicId,removeDynamic,unfollowUser};

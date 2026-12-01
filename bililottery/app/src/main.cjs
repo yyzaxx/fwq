@@ -13,6 +13,7 @@ const {
 const { EngineManager, createLoginQr } = require('./engine.cjs');
 const { collectSummaries, prepareSummaryQueue } = require('./summaries.cjs');
 const { previewExpiredReposts, cleanupExpiredReposts } = require('./cleanup.cjs');
+const { cleanupExpiredFollows } = require('./follow-cleanup.cjs');
 
 const isPackaged = app.isPackaged;
 const rootDir = isPackaged
@@ -196,11 +197,12 @@ ipcMain.handle('engine:run', async (_event, action) => {
         return withPreparation(async options => {
             if (settings.cleanupExpired) await cleanupExpiredReposts(runtimeDir, settings, options);
             const report = await collectSummaries(runtimeDir, settings, options);
+            await cleanupExpiredFollows(runtimeDir, settings, report.items, options);
             await prepareSummaryQueue(report, settings.enginePath, runtimeDir, settings, options);
             options.signal.throwIfAborted();
             const workerDir = path.join(runtimeDir, 'desktop-worker');
             ensureDir(workerDir);
-            for (const name of ['summary-runner.cjs', 'summaries.cjs', 'config.cjs', 'cleanup.cjs']) {
+            for (const name of ['summary-runner.cjs', 'summaries.cjs', 'config.cjs', 'cleanup.cjs', 'bili-api.cjs', 'follow-cleanup.cjs']) {
                 fs.copyFileSync(path.join(__dirname, name), path.join(workerDir, name));
             }
             return manager.run(action, { enginePath: settings.enginePath, runtimeDir, runnerEntry: path.join(workerDir, 'summary-runner.cjs') });

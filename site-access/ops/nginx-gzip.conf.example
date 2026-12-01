@@ -1,0 +1,7 @@
+# Web text compression. SSE, JSON APIs, and video MIME types are excluded.
+gzip on;
+gzip_vary on;
+gzip_comp_level 3;
+gzip_min_length 1024;
+gzip_proxied any;
+gzip_types text/css text/plain application/javascript text/javascript image/svg+xml application/wasm;

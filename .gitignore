@@ -20,6 +20,7 @@ node_modules/
 **/summary-preview.json
 **/summary-tasks.json
 **/repost-ledger.json
+**/follow-ledger.json
 **/test-results/
 backups/
 .ssh/

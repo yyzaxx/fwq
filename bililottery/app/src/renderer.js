@@ -120,7 +120,7 @@ function renderSummary(report) {
 function renderCleanup(report) {
     $('#cleanup-status').textContent = report?.checkedAt
         ? `${new Date(report.checkedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} 检查 · 候选 ${report.items?.length || 0} 条 · 已删除 ${report.deleted || 0} 条${report.previewOnly ? ' · 仅预览' : ''}`
-        : '尚未预览。只处理新版记录了准确转发 ID 的动态，无法可靠对应的旧动态会保留。';
+        : '尚未预览。预览只列出待清理的转发。';
     const box = $('#cleanup-items'); box.replaceChildren();
     for (const item of report?.items || []) {
         const button = document.createElement('button'); button.type = 'button'; button.className = 'text-button';
@@ -164,7 +164,7 @@ async function runAction(action) {
     try {
         await saveSettings(false);
         if (action === 'start' && !appState.settings.dryRun) {
-            const cleanupNotice = appState.settings.cleanupExpired ? '\n本次还会删除已记录且开奖超过24小时的转发动态，保留名单中的动态除外。' : '';
+            const cleanupNotice = appState.settings.cleanupExpired ? '\n本次还会清理开奖超过 24 小时的已记录转发，以及关联抽奖均开奖超过 24 小时的助手新增关注。' : '';
             const approved = confirm(`真实模式可能自动关注、点赞、评论或转发。请确认已检查监控来源和互动策略，并承担平台风控风险。${cleanupNotice}\n\n确定启动真实互动吗？`);
             if (!approved) return;
         }

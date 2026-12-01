@@ -6,6 +6,7 @@ const { DEFAULT_SETTINGS, readJson, saveConfigs, writeJsonAtomic, validateEngine
 const { EngineManager, createLoginQr, sanitizeLog } = require('../src/engine.cjs');
 const { collectSummaries, prepareSummaryQueue } = require('../src/summaries.cjs');
 const { previewExpiredReposts, cleanupExpiredReposts } = require('../src/cleanup.cjs');
+const { cleanupExpiredFollows } = require('../src/follow-cleanup.cjs');
 const { DynamicDeletion } = require('../src/dynamic-deletion.cjs');
 const { refreshWins, readWins } = require('../src/win-stats.cjs');
 const project = path.resolve(__dirname, '..');
@@ -85,10 +86,11 @@ function createWebServer(options = {}) {
         if (action === 'start' && settings.summarySource) return prepare(async params => {
             if (settings.cleanupExpired) await cleanupExpiredReposts(runtime, settings, params);
             const report = await collectSummaries(runtime, settings, params);
+            await cleanupExpiredFollows(runtime, settings, report.items, params);
             await prepareSummaryQueue(report, settings.enginePath, runtime, settings, params);
             params.signal.throwIfAborted();
             const worker = path.join(runtime, 'desktop-worker'); ensureDir(worker);
-            for (const file of ['config.cjs', 'summaries.cjs', 'cleanup.cjs', 'summary-runner.cjs']) fs.copyFileSync(path.join(project, 'src', file), path.join(worker, file));
+            for (const file of ['config.cjs', 'summaries.cjs', 'cleanup.cjs', 'bili-api.cjs', 'follow-cleanup.cjs', 'summary-runner.cjs']) fs.copyFileSync(path.join(project, 'src', file), path.join(worker, file));
             return manager.run(action, { enginePath: settings.enginePath, runtimeDir: runtime, runnerEntry: path.join(worker, 'summary-runner.cjs') });
         });
         return manager.run(action, { enginePath: settings.enginePath, runtimeDir: runtime });

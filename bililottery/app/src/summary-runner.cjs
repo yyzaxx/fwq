@@ -2,9 +2,10 @@ const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 const { setTimeout: pause } = require('timers/promises');
-const { writeJsonAtomic } = require('./config.cjs');
+const { extractCookie, writeJsonAtomic } = require('./config.cjs');
 const { hydrateSummaryTask } = require('./summaries.cjs');
 const { installRepostTracking } = require('./cleanup.cjs');
+const { installFollowTracking } = require('./follow-cleanup.cjs');
 
 async function runSummaryTasks(tasks, { prepare, execute, now = Date.now, signal, onOutput = () => {}, interval = 0 }) {
     let processed = 0;
@@ -17,7 +18,7 @@ async function runSummaryTasks(tasks, { prepare, execute, now = Date.now, signal
         const record = await prepare(item);
         signal?.throwIfAborted();
         if (!record || !(Date.parse(item.drawAt) > now())) continue;
-        await execute(record);
+        await execute(record, item);
         processed++;
     }
     return processed;
@@ -67,15 +68,19 @@ async function main() {
     const attention = await bili.getAttentionList(globals.get('myUID'));
     if (attention === null) throw new Error('关注列表读取失败，已停止');
     monitor.attentionList = new Set(attention ? attention.split(',') : []);
+    const trackFollows = installFollowTracking(bili, runtime, {
+        uid: globals.get('myUID'), summaryUid: document.summaryUid, cookie: extractCookie(runtime),
+        following: monitor.attentionList, tagId: monitor.tagid, simulation, onOutput: text => process.stdout.write(text)
+    });
     const count = await runSummaryTasks(tasks, {
         interval: Math.max(2000, Number(config.search_wait) || 2000),
         onOutput: text => process.stdout.write(text),
         prepare: item => hydrateSummaryTask(item, enginePath, runtime, {}),
-        execute: async record => {
+        execute: (record, item) => trackFollows(item, record.uids, async () => {
             writeJsonAtomic(path.join(runtime, 'lottery_info/up-summary.json'), { summary: [record] });
             const status = await monitor.startLottery();
             if (status) throw new Error(`当前动态处理返回 ${status}，已停止后续任务`);
-        }
+        })
     });
     console.log(`[每日汇总] 本轮逐条处理结束，已交给引擎 ${count} 条；转发成功 ${reposted} 条，预约成功 ${reserved} 条；${mode}`);
 }

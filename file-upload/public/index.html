@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f6f8">
+  <title>文件上传</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header><div class="brand"><span class="brand-icon" aria-hidden="true">↗</span><span>文件上传</span></div><span class="server-badge">不加班 · 群文件</span></header>
+    <section class="intro"><p class="eyebrow">SEND FILES TO YOUR AI TEAM</p><h1>把文件放上来，<br><span>交给群里继续处理。</span></h1><p>支持 PDF、Word、Excel、压缩包、图片及其他文件。上传后复制路径，发到 ClawChat 群聊即可。</p></section>
+    <section class="upload-card">
+      <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="选择或拖入文件">
+        <input id="file-input" type="file" multiple hidden>
+        <div class="upload-icon" aria-hidden="true">↑</div>
+        <h2>点击选择文件，或拖到这里</h2>
+        <p>可一次选择多个文件，单个不超过 100MB</p>
+        <button class="primary" type="button" id="choose">选择文件</button>
+      </div>
+      <div id="upload-progress" class="upload-progress" hidden><div class="progress-heading"><span id="progress-label">正在上传</span><strong id="progress-percent">0%</strong></div><div class="progress-track"><div id="progress-bar"></div></div></div>
+      <p id="error" class="error" role="alert"></p>
+    </section>
+    <section class="library">
+      <div class="library-heading"><h2>已上传文件 <span id="count">0</span></h2><label class="search"><span>⌕</span><input id="search" type="search" placeholder="搜索文件" aria-label="搜索文件"></label></div>
+      <div id="files" class="files"></div>
+      <div id="empty" class="empty"><span>⇧</span><h3>还没有上传文件</h3><p>上传后会在这里显示文件路径。</p></div>
+    </section>
+    <footer>文件保存在服务器，可直接发给群里的 AI 读取。</footer>
+  </main>
+  <div id="toast" class="toast" role="status"></div>
+  <dialog id="path-dialog"><div class="dialog-head"><h2>发给群里的文件路径</h2><button id="close-path" class="close" aria-label="关闭">×</button></div><p>复制下面的路径，粘贴到 ClawChat 群聊中，AI 就能读取这个文件。</p><textarea id="file-path" readonly rows="4"></textarea><button id="copy-path" class="primary full">复制路径</button></dialog>
+</body>
+</html>

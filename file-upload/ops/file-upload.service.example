@@ -1,0 +1,26 @@
+[Unit]
+Description=ClawChat file upload
+After=network.target
+
+[Service]
+Type=simple
+User=file-upload
+Group=file-upload
+WorkingDirectory=/opt/file-upload
+StateDirectory=file-upload
+StateDirectoryMode=0700
+Environment=PORT=7390
+Environment=UPLOAD_DIR=/var/lib/file-upload/files
+ExecStart=/usr/local/bin/node /opt/file-upload/server.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+MemoryHigh=128M
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

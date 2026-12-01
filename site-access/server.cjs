@@ -2,6 +2,9 @@
 // Optional per-site access control. Upstreams must listen only on loopback.
 const http=require('node:http'),crypto=require('node:crypto'),fs=require('node:fs');
 const sites=[['clawchat',8795,18795,'ClawChat'],['listing',8796,18796,'Listing Studio'],['workbuddy',8600,18600,'WorkBuddy'],['octop',13947,23947,'Octop'],['bili',8790,8787,'BiliLottery'],['goofish',8798,8000,'闲鱼监控'],['tasks',8799,7380,'任务清单']];
+const filesHttpPort = process.env.FILE_UPLOAD_HTTP_PORT;
+if (filesHttpPort) sites.push(['files', Number(filesHttpPort), 7390, '文件上传']);
+const clawchatAssets = new Set(['/app.js', '/style.css', '/i18n-dict.js', '/i18n.js']);
 const octopKey=fs.readFileSync('/opt/site-access/octop.key','utf8').trim();
 const file=process.env.STATE_FILE||'/opt/site-access/state.json';
 let state=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{};
@@ -91,10 +94,13 @@ for(const [id,port,upstream,name] of sites){
     if(b.disable===true)delete state[id];else{const salt=crypto.randomBytes(16).toString('hex');state[id]={salt,hash:hash(b.password,salt),version:crypto.randomBytes(16).toString('hex')}}
     save();for(const [key,value]of sessions)if(value.id===id)sessions.delete(key);issue(req,res,id);return reply(res,200,{ok:true});
    }
-   if(id==='tasks'&&!['GET','HEAD'].includes(req.method)&&!originOK(req))return reply(res,403,{error:'来源校验失败'});
+   if(['tasks','files'].includes(id)&&!['GET','HEAD'].includes(req.method)&&!originOK(req))return reply(res,403,{error:'来源校验失败'});
    if(path==='/_access/ui.js'&&req.method==='GET')return reply(res,200,fs.readFileSync('/opt/site-access/settings-ui.js','utf8'),'application/javascript; charset=utf-8');
    if(path.startsWith('/_access/'))return reply(res,404,{error:'Not found'});
-   const headers={...req.headers};delete headers['accept-encoding'];delete headers['x-site-access-key'];
+   const headers={...req.headers};
+   // HTML must arrive uncompressed because the gateway adds the settings script.
+   if (!(id === 'clawchat' && req.method === 'GET' && clawchatAssets.has(path))) delete headers['accept-encoding'];
+   delete headers['x-site-access-key'];
    if(id==='octop'&&path==='/api/auth/site-access-session')headers['x-site-access-key']=octopKey;
    if(id==='bili'){headers.host='127.0.0.1:8787';delete headers.origin;delete headers.referer;delete headers['x-forwarded-for'];delete headers['x-real-ip'];}
    const up=http.request({host:'127.0.0.1',port:upstream,path:req.url,method:req.method,headers},r=>{

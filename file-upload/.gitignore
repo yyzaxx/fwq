@@ -1,0 +1,5 @@
+files.json
+/files/
+*.tmp
+node_modules/
+.DS_Store

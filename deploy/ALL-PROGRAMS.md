@@ -8,6 +8,7 @@
 | Listing 网站与专用浏览器 | `listing-studio/` | `listing-studio/browser/README.md` |
 | 轻单（已下线，仅源码归档） | `qingdan/` | `qingdan/README.md` |
 | Buddy2api 模型网关 | `buddy2api/` | `buddy2api/README.md` |
+| 文件上传 | `file-upload/` | `file-upload/README.md` |
 | 统一网页入口 | `site-access/` | `site-access/README.md` |
 | WorkBuddy Daily 和控制台 | `workbuddy/` | `workbuddy/README.md` |
 | B站抽奖 Web、认证代理、内置引擎 | `bililottery/` | `bililottery/README.md` |
