@@ -3,7 +3,7 @@
     if (!api.previewDynamics || !api.refreshWins) return;
     const $ = selector => document.querySelector(selector);
     const labels = {reposts:'全部转发动态（保留原创）', recorded:'本工具记录的抽奖转发', all:'全部动态（含原创）'};
-    let state, report, activeDialog = false, pollTimer, winAttempt = 0, pollBusy = false, previewPending = false, previewVersion = 0, suppressReady = false;
+    let state, report, activeDialog = false, pollTimer, pollBusy = false, previewPending = false, previewVersion = 0, suppressReady = false;
     const dialog = $('#dynamic-delete-dialog');
     const stamp = value => value ? new Date(value).toLocaleString('zh-CN', {timeZone:'Asia/Shanghai'}) : '';
     for (const element of document.querySelectorAll('.web-only')) element.classList.remove('hidden');
@@ -57,18 +57,13 @@
     function renderWins(wins={}) {
         $('#stat-wins').textContent=Number.isInteger(wins.count)?String(wins.count):'—';
         const loading=state?.process?.action==='wins'&&state.process.running;
-        $('#wins-status').textContent=loading?'正在统计近七天站内中奖通知…':wins.status==='ok'?`按中奖通知去重 · 更新 ${stamp(wins.updatedAt)}`:wins.status==='stale'?`上次结果 ${stamp(wins.updatedAt)}；${wins.message||'当前更新未完成'}`:wins.message||'尚未完成统计；未知不会按0次显示。';
+        $('#wins-status').textContent=loading?'正在统计近七天站内中奖通知…':wins.status==='ok'?`按中奖通知去重 · 更新 ${stamp(wins.updatedAt)}`:wins.status==='stale'?`上次结果 ${stamp(wins.updatedAt)}；${wins.message||'当前更新未完成'}`:wins.message||'尚未统计，点击「更新统计」读取最近七天的通知。';
         $('#btn-wins-refresh').disabled=Boolean(state?.process?.running);
     }
-    async function refreshWins(manual=false) {
-        if (!state?.account?.loggedIn || state.process.running) return;
-        winAttempt=Date.now();
-        try { apply(await api.refreshWins()); } catch(error) { if(manual)toast(error.message,true); }
-    }
-    function maybeRefreshWins() {
-        if (!state?.account?.loggedIn || state.process.running) return;
-        const last=Math.max(Date.parse(state.wins?.updatedAt)||0,winAttempt);
-        if (Date.now()-last>30*60*1000) void refreshWins(false);
+    async function refreshWins() {
+        if (state?.process?.running) return;
+        if (!state?.account?.loggedIn) { toast('请先登录 B 站账号', true); return; }
+        try { apply(await api.refreshWins()); } catch (error) { toast(error.message, true); }
     }
     async function preview() {
         if (previewPending) return;
@@ -78,7 +73,6 @@
         render({state:'scanning',scope,uid:state?.settings?.uid||'',dryRun:state?.settings?.dryRun!==false,items:[],count:0,canExecute:false},true);
         showDialog();
         try {
-            winAttempt=Date.now();
             await window.saveSettings(false);
             if (version!==previewVersion) return;
             const latest=await api.previewDynamics(scope);
@@ -111,10 +105,105 @@
         if(scanning)await stop();
     });
     dialog.addEventListener('cancel',event=>{event.preventDefault();$('#btn-dynamic-close').click();});
-    $('#btn-wins-refresh').addEventListener('click',()=>refreshWins(true));
-    setInterval(maybeRefreshWins,60*1000);
+    $('#btn-wins-refresh').addEventListener('click', refreshWins);
+    function setupUnfollow() {
+        const modal = $('#unfollow-dialog'), open = $('#btn-unfollow-open');
+        const close = $('#btn-unfollow-close'), reload = $('#btn-unfollow-reload');
+        const stopButton = $('#btn-unfollow-stop'), confirm = $('#btn-unfollow-confirm');
+        const status = $('#unfollow-status'), list = $('#unfollow-items');
+        let permitted = false, managementUrl = '', view, timer, pending = false, renderedId, openedFromLink = false;
+        const busy = () => ['scanning', 'running'].includes(view?.state);
+
+        function draw(next) {
+            view = next;
+            const { count, checked, mutual, removed, skipped, simulated, dryRun, previewId } = view;
+            const outcomes = `已取关 ${removed} 个，跳过 ${skipped} 个`;
+            const messages = {
+                idle: '尚未读取关注名单。',
+                scanning: `正在读取关注名单，已核对 ${checked} 个账号。`,
+                preview: `已核对 ${checked} 个账号，保留 ${mutual} 个互关，${count} 个待${dryRun ? '模拟' : ''}取关。`,
+                running: dryRun ? `正在模拟，已处理 ${simulated} / ${count} 个，跳过 ${skipped} 个。` : `正在处理 ${count} 个账号。${outcomes}。`,
+                completed: `已完成。${outcomes}。`,
+                simulated: `模拟完成。${simulated} 个符合取关条件，跳过 ${skipped} 个。`,
+                failed: `${view.error || '处理已停止'}。${outcomes}。`,
+                cancelled: `已停止。${outcomes}。`,
+                expired: '名单预览已过期，请重新读取。'
+            };
+            status.textContent = messages[view.state] || messages.idle;
+            if (renderedId !== previewId) {
+                list.replaceChildren();
+                for (const item of view.items || []) {
+                    const row = document.createElement('div');
+                    row.className = 'dynamic-preview-item';
+                    const name = document.createElement('strong');
+                    name.textContent = item.name || `UID ${item.uid}`;
+                    const uid = document.createElement('span');
+                    uid.textContent = `UID ${item.uid}`;
+                    row.append(name, uid);
+                    list.append(row);
+                }
+                renderedId = previewId;
+            }
+            confirm.classList.toggle('hidden', !(previewId && count));
+            confirm.textContent = `确认${dryRun ? '模拟' : ''}取关 ${count} 个`;
+            reload.classList.toggle('hidden', busy());
+            stopButton.classList.toggle('hidden', !busy());
+        }
+
+        function schedule() {
+            clearTimeout(timer);
+            if (modal.open && busy()) timer = setTimeout(() => perform(), 1500);
+        }
+
+        async function perform(command, firstOpen = false) {
+            if (pending) return;
+            pending = true;
+            clearTimeout(timer);
+            for (const button of [confirm, reload, stopButton]) button.disabled = true;
+            try {
+                if (command) await command();
+                let result = await api.unfollowStatus();
+                if (firstOpen && result.state === 'idle') {
+                    await api.previewUnfollow();
+                    result = await api.unfollowStatus();
+                }
+                draw(result);
+            } catch (error) {
+                status.textContent = error.message || '无法读取取关状态';
+            } finally {
+                pending = false;
+                for (const button of [confirm, reload, stopButton]) button.disabled = false;
+                schedule();
+            }
+        }
+
+        open.addEventListener('click', () => {
+            if (!permitted) {
+                if (managementUrl) window.open(managementUrl, '_blank', 'noopener,noreferrer');
+                return;
+            }
+            if (!modal.open) modal.showModal();
+            void perform(null, true);
+        });
+        close.addEventListener('click', () => modal.close());
+        modal.addEventListener('close', () => clearTimeout(timer));
+        reload.addEventListener('click', () => perform(api.previewUnfollow));
+        stopButton.addEventListener('click', () => perform(api.stopUnfollow));
+        confirm.addEventListener('click', () => perform(() => api.confirmUnfollow(view.previewId)));
+        return value => {
+            permitted = value.canManageFollows === true;
+            managementUrl = value.unfollowManagementUrl || '';
+            open.classList.toggle('hidden', !permitted && !managementUrl);
+            if (permitted && !openedFromLink && new URLSearchParams(location.search).get('tool') === 'unfollow') {
+                openedFromLink = true;
+                open.click();
+            }
+        };
+    }
+
+    const updateUnfollow = api.unfollowStatus ? setupUnfollow() : () => {};
     window.biliFeatures={
-        update(value) { state=value;render(state.dynamicDeletion);renderWins(state.wins);setTimeout(maybeRefreshWins,1000); },
+        update(value) { state=value;updateUnfollow(value);render(state.dynamicDeletion);renderWins(state.wins); },
         setProcess(proc) { if(state)state.process=proc;renderWins(state?.wins);if(['dynamic-preview','dynamic-delete'].includes(proc.action))void poll(); }
     };
 })();

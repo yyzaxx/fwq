@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {MAX_BROWSER_PAGES,enforceBrowserPageLimit} from './browser-cleanup.mjs';
 
 const MiB=1024*1024;
@@ -40,7 +41,13 @@ export function createResourceChecker({procRoot='/proc',cgroupRoot='/sys/fs/cgro
       const oomIncreased=lastOOMKills!==null&&oomKills>lastOOMKills;lastOOMKills=oomKills;
       const snapshot={memoryCurrent:Number(current.trim()),memoryMax:Number(max.trim()),swapCurrent:Number(swap.trim()),swapMax:Number(swapMax.trim()),availableBytes:Number(meminfo.match(/^MemAvailable:\s+(\d+)/m)?.[1]||0)*1024,oomIncreased,memorySomeAvg10:Number(pressure.match(/^some .*?avg10=([\d.]+)/m)?.[1]||0),memoryFullAvg10:Number(pressure.match(/^full .*?avg10=([\d.]+)/m)?.[1]||0)};
       const problem=resourceProblem(snapshot,phase);if(problem)return problem;
-      let targets;try{targets=await readBrowserTargets(browserUrl);}catch{return '浏览器连接中断，任务已暂停；恢复浏览器后再继续';}
+      let targets;
+      try{targets=await readBrowserTargets(browserUrl);}
+      catch{
+        await delay(250);
+        try{targets=await readBrowserTargets(browserUrl);}
+        catch{return '浏览器连接中断，任务已暂停；恢复浏览器后再继续';}
+      }
       if(targets.filter(t=>t.type==='page').length>MAX_BROWSER_PAGES){
         try{await enforceBrowserPageLimit(browserUrl);targets=await readBrowserTargets(browserUrl);}
         catch{return `浏览器超过${MAX_BROWSER_PAGES}个标签页且自动关闭失败，任务已暂停；检查浏览器后再继续`;}

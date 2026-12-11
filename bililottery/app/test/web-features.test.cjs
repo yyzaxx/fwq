@@ -21,13 +21,16 @@ test('预览和确认删除分开，只有确认后的已核对转发被删除�
  assert.equal((await f.post('/api/dynamics/delete',{previewId:s.dynamicDeletion.previewId})).status,202);s=await f.settled();assert.equal(s.dynamicDeletion.deleted,1);assert.deepEqual(f.removed,[ID]);assert.doesNotMatch(JSON.stringify(s),/SESSDATA=|bili_jct=|"signature"/);
 });
 test('主页中奖字段首次未知，读取近7天站内通知后去重显示一次中奖',async t=>{
- const f=await fixture(t);assert.equal(f.first.wins.count,null);assert.equal((await f.post('/api/wins/refresh',{})).status,202);const s=await f.settled();assert.equal(s.wins.status,'ok');assert.equal(s.wins.count,1);assert.equal(s.wins.windowDays,7);
+ const f=await fixture(t);assert.equal(f.first.wins.count,null);
+ assert.equal((await f.post('/api/wins/refresh',{})).status,400);
+ assert.equal((await f.state()).process.running,false);
+ assert.equal((await f.post('/api/wins/refresh',{manual:true})).status,202);const s=await f.settled();assert.equal(s.wins.status,'ok');assert.equal(s.wins.count,1);assert.equal(s.wins.windowDays,7);
 });
 test('新增入口使用Web会话和同源校验，不能跨站触发删除',async t=>{
  const f=await fixture(t);const r=await fetch(f.base+'/api/dynamics/preview',{method:'POST',headers:{'content-type':'application/json','x-web-token':f.first.webToken,origin:'https://other.example'},body:JSON.stringify({scope:'all'})});assert.equal(r.status,403);assert.equal((await f.post('/api/dynamics/preview',{scope:'unknown'})).status,400);assert.deepEqual(f.removed,[]);
 });
 test('后台统计可被用户操作中止并让出任务位置，不阻塞动态预览',async t=>{
- const f=await fixture(t,{holdWins:true});assert.equal((await f.post('/api/wins/refresh',{})).status,202);await f.gate;assert.equal((await f.state()).process.action,'wins');assert.equal((await f.post('/api/dynamics/preview',{scope:'reposts'})).status,202);const s=await f.settled();assert.equal(s.dynamicDeletion.state,'preview');assert.equal(s.dynamicDeletion.count,1);assert.deepEqual(f.removed,[]);
+ const f=await fixture(t,{holdWins:true});assert.equal((await f.post('/api/wins/refresh',{manual:true})).status,202);await f.gate;assert.equal((await f.state()).process.action,'wins');assert.equal((await f.post('/api/dynamics/preview',{scope:'reposts'})).status,202);const s=await f.settled();assert.equal(s.dynamicDeletion.state,'preview');assert.equal(s.dynamicDeletion.count,1);assert.deepEqual(f.removed,[]);
 });
 test('动态任务占用时不能启动抽奖或切换账号，停止后才释放位置',async t=>{
  const f=await fixture(t,{holdPreview:true});assert.equal((await f.post('/api/dynamics/preview',{scope:'all'})).status,202);await f.gate;

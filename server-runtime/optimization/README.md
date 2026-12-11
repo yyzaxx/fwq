@@ -66,6 +66,19 @@ cat /sys/module/zswap/parameters/max_pool_percent
 
 原服务器完成过 32MiB 数据的换出、压缩、读回及校验测试。压缩效果和实际任务性能取决于数据与负载。
 
+## 多代 LRU 与容器管理内存阈值
+
+本机启用内核的多代 LRU 改善内存压力下的页面回收，并给 `containerd` 设置 384 MiB 内存软阈值。目标内核提供 `/sys/kernel/mm/lru_gen/enabled` 时可安装对应配置。[Linux 内核说明](https://docs.kernel.org/admin-guide/mm/multigen_lru.html)
+
+```sh
+install -m 0644 server-runtime/optimization/tmpfiles.d/61-server-mglru.conf /etc/tmpfiles.d/61-server-mglru.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/61-server-mglru.conf
+install -D -m 0644 server-runtime/optimization/systemd/containerd.service.d/50-memory-budget.conf /etc/systemd/system/containerd.service.d/50-memory-budget.conf
+systemctl daemon-reload
+systemctl set-property --runtime containerd.service MemoryHigh=384M
+systemctl show containerd.service -p MemoryHigh
+```
+
 ## Docker 按需启动
 
 Docker 的 socket 可在客户端发起请求时启动守护进程。原服务器的 Docker unit 包含 `Requires=docker.socket` 和 `Wants=containerd.service`，已验证按需唤起成功。

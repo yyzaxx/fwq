@@ -33,16 +33,18 @@ function element() {
     };
 }
 
-function fixture({ holdSave = false } = {}) {
+function fixture({ holdSave = false, loggedIn = false } = {}) {
     const nodes = new Map(), saved = deferred(), preview = deferred();
-    const deletes = [], previews = [];
+    const deletes = [], previews = [], timers = [], intervals = [];
+    let winRequests = 0;
     const $ = selector => {
         if (!nodes.has(selector)) nodes.set(selector, element());
         return nodes.get(selector);
     };
     let state = {
         settings: { uid: '123', dryRun: false },
-        account: { loggedIn: false }, process: { running: false }, wins: {},
+        account: { loggedIn }, process: { running: false },
+        wins: loggedIn ? { count: 2, status: 'ok', updatedAt: '2026-01-01T00:00:00Z' } : {},
         dynamicDeletion: {
             state: 'preview', scope: 'all', uid: '123', count: 2, total: 2,
             scanned: 2, deleted: 0, skipped: 0, simulated: 0, processed: 0,
@@ -55,7 +57,7 @@ function fixture({ holdSave = false } = {}) {
             previewDynamics(scope) { previews.push(scope); return preview.promise; },
             async deleteDynamics(previewId) { deletes.push(previewId); return state; },
             async dynamicStatus() { return state.dynamicDeletion; },
-            async refreshWins() { return state; },
+            async refreshWins() { winRequests++; return state; },
             async stop() {},
             async openExternal() {}
         },
@@ -71,13 +73,19 @@ function fixture({ holdSave = false } = {}) {
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../web/features.js'), 'utf8'), {
         window,
         document: { querySelector: $, querySelectorAll: () => [], createElement: element },
-        setTimeout: () => 1, clearTimeout() {}, setInterval() {}, Date
+        setTimeout: callback => timers.push(callback), clearTimeout() {},
+        setInterval: callback => intervals.push(callback), Date
     }, { filename: 'web/features.js' });
     window.biliFeatures.update(state);
     $('#dynamic-scope').value = 'reposts';
     if (!holdSave) saved.resolve();
     return {
         $, deletes, previews, saved, preview,
+        get winRequests() { return winRequests; },
+        tick() {
+            timers.splice(0).forEach(callback => callback());
+            intervals.forEach(callback => callback());
+        },
         resolvePreview() {
             preview.resolve({ ...state, dynamicDeletion: {
                 ...state.dynamicDeletion, scope: 'reposts', count: 1, total: 1,
@@ -128,4 +136,14 @@ test('a late preview response cannot restore confirmation after the user cancels
         'a cancelled request must not enable its late grant');
     await ui.$('#btn-dynamic-confirm').click();
     assert.deepEqual(ui.deletes, []);
+});
+
+test('opening an idle logged-in dashboard displays the cached count and only updates on click', async () => {
+    const ui = fixture({ loggedIn: true });
+    assert.equal(ui.$('#stat-wins').textContent, '2');
+    ui.tick();
+    await nextTurn();
+    assert.equal(ui.winRequests, 0);
+    await ui.$('#btn-wins-refresh').click();
+    assert.equal(ui.winRequests, 1);
 });

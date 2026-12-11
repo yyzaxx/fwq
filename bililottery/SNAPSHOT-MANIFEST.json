@@ -7,7 +7,7 @@
     },
     {
       "path": "README.md",
-      "bytes": 4031
+      "bytes": 5043
     },
     {
       "path": "app/LICENSE",
@@ -23,7 +23,7 @@
     },
     {
       "path": "app/SOURCE-INFO.json",
-      "bytes": 826
+      "bytes": 793
     },
     {
       "path": "app/assets/icon.png",
@@ -263,11 +263,15 @@
     },
     {
       "path": "app/src/index.html",
-      "bytes": 25756
+      "bytes": 26794
     },
     {
       "path": "app/src/main.cjs",
       "bytes": 10842
+    },
+    {
+      "path": "app/src/manual-unfollow.cjs",
+      "bytes": 7120
     },
     {
       "path": "app/src/preload.cjs",
@@ -298,6 +302,10 @@
       "bytes": 8211
     },
     {
+      "path": "app/test/manual-unfollow.test.cjs",
+      "bytes": 6924
+    },
+    {
       "path": "app/test/monitor.test.cjs",
       "bytes": 3340
     },
@@ -307,15 +315,15 @@
     },
     {
       "path": "app/web/README.md",
-      "bytes": 1785
+      "bytes": 1803
     },
     {
       "path": "app/web/adapter.js",
-      "bytes": 2899
+      "bytes": 3190
     },
     {
       "path": "app/web/server.cjs",
-      "bytes": 14878
+      "bytes": 17781
     },
     {
       "path": "app/web/web.css",
@@ -330,6 +338,10 @@
       "bytes": 1789
     },
     {
+      "path": "deploy/60-https-management.conf.example",
+      "bytes": 123
+    },
+    {
       "path": "deploy/bili-auth.service.example",
       "bytes": 483
     },
@@ -340,6 +352,14 @@
     {
       "path": "deploy/bili-autostart.timer.example",
       "bytes": 188
+    },
+    {
+      "path": "deploy/bili-management-ip.inc.example",
+      "bytes": 509
+    },
+    {
+      "path": "deploy/bili-management-origin.conf.example",
+      "bytes": 311
     },
     {
       "path": "deploy/bili-web.service.example",

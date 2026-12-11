@@ -54,6 +54,7 @@
                             <button class="btn btn-danger hidden" id="btn-stop">停止任务</button>
                             <button class="btn btn-secondary action-button" data-action="check">检查中奖</button>
                             <button class="btn btn-secondary action-button web-only hidden" id="btn-dynamics-open">一键删除动态</button>
+                            <button class="btn btn-secondary hidden" id="btn-unfollow-open" type="button">一键取关非粉丝</button>
                         </div>
                     </div>
                     <div class="hero-orbit" aria-hidden="true">
@@ -280,6 +281,18 @@
         <div id="dynamic-delete-items" class="dynamic-preview-list"></div>
         <p class="fine-print" id="dynamic-preview-note"></p>
         <div class="button-row dynamic-dialog-actions"><button class="btn btn-secondary" type="button" id="btn-dynamic-close">取消</button><button class="btn btn-secondary hidden" type="button" id="btn-dynamic-stop">停止删除</button><button class="btn btn-danger" type="button" id="btn-dynamic-confirm" disabled>确认删除</button></div>
+    </dialog>
+    <dialog id="unfollow-dialog" class="dynamic-dialog" aria-labelledby="unfollow-title">
+        <h2 id="unfollow-title">一键取关非粉丝</h2>
+        <p>检查你关注的账号，保留也关注了你的账号。</p>
+        <p id="unfollow-status" role="status"></p>
+        <div id="unfollow-items" class="dynamic-preview-list" aria-label="待取关账号"></div>
+        <div class="button-row dynamic-dialog-actions">
+            <button class="btn btn-secondary" id="btn-unfollow-close" type="button" autofocus>关闭</button>
+            <button class="btn btn-secondary hidden" id="btn-unfollow-reload" type="button">重新读取</button>
+            <button class="btn btn-secondary hidden" id="btn-unfollow-stop" type="button">停止</button>
+            <button class="btn btn-danger hidden" id="btn-unfollow-confirm" type="button">确认取关</button>
+        </div>
     </dialog>
     <script src="renderer.js"></script>
 </body>

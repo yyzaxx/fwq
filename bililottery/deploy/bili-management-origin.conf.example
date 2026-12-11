@@ -1,0 +1,7 @@
+# The public HTTP dashboard opens this authenticated HTTPS document in a new tab.
+# Same-origin checks continue to apply to the management API and other resources.
+map "$request_method:$uri:$http_sec_fetch_site" $bili_management_cross_site {
+    default 0;
+    "GET:/bili/:cross-site" 0;
+    ~:cross-site$ 1;
+}

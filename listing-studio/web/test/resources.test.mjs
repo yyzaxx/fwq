@@ -31,8 +31,13 @@ test('从当前进程所属的共同slice读取实际限制，检测OOM和浏览
   await fs.mkdir(path.join(procRoot,'self'),{recursive:true});await fs.mkdir(slice,{recursive:true});
   await fs.writeFile(path.join(procRoot,'self/cgroup'),'0::/listing.slice/listing-web.service\n');await fs.writeFile(path.join(procRoot,'meminfo'),'MemAvailable: 614400 kB\n');
   for(const [file,value] of Object.entries({'memory.current':400*MiB,'memory.max':1024*MiB,'memory.swap.current':0,'memory.swap.max':512*MiB,'memory.events':'oom_kill 0\n'}))await fs.writeFile(path.join(slice,file),String(value));
-  let disconnected=false;
-  const check=createResourceChecker({procRoot,cgroupRoot,requireLimits:true,readBrowserTargets:async()=>{if(disconnected)throw Error('offline');return [{type:'page'},{type:'browser_ui'}]}});
+  let disconnected=false, failures=0, probes=0;
+  const check=createResourceChecker({procRoot,cgroupRoot,requireLimits:true,readBrowserTargets:async()=>{
+    probes++;
+    if(disconnected)throw Error('offline');
+    if(failures>0){failures--;throw Error('offline');}
+    return [{type:'page'},{type:'browser_ui'}];
+  }});
   assert.equal(await check(),null);
   await fs.writeFile(path.join(slice,'memory.swap.current'),String(400*MiB));
   await fs.writeFile(path.join(slice,'memory.pressure'),'some avg10=0.00 avg60=0.00 avg300=0.00 total=100\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=50\n');
@@ -41,6 +46,12 @@ test('从当前进程所属的共同slice读取实际限制，检测OOM和浏览
   assert.match(await check(),/交换空间/);
   await fs.writeFile(path.join(slice,'memory.swap.current'),'0');
   await fs.writeFile(path.join(slice,'memory.events'),'oom_kill 1\n');assert.match(await check(),/超限/);
-  assert.equal(await check(),null);disconnected=true;assert.match(await check(),/连接中断/);
+  assert.equal(await check(),null);
+  failures=1;const beforeRetry=probes;
+  assert.equal(await check(),null,'浏览器短暂断开后恢复时应继续任务');
+  assert.equal(probes-beforeRetry,2);
+  disconnected=true;const beforeFailure=probes;
+  assert.match(await check(),/连接中断/);
+  assert.equal(probes-beforeFailure,2,'浏览器持续断开时只复查一次');
   await fs.writeFile(path.join(procRoot,'self/cgroup'),'0::/system.slice/unprotected.service\n');assert.match(await check(),/保护范围/);
 });

@@ -34,7 +34,7 @@ function prompt(task,directory,browserUrl){
 }
 
 export class TaskRunner {
-  constructor(store,{browserUrl='http://127.0.0.1:9223',executor='codex',enabled=true,resetBrowser=resetBrowserPages,recycleBrowser=createBrowserRecycler(),resourceCheck=createResourceChecker(),resourceIntervalMs=2000,runTimeoutMs=45*60*1000,killGraceMs=3000,now=Date.now,setTimer=setTimeout,clearTimer=clearTimeout}={}){this.now=now;this.setTimer=setTimer;this.clearTimer=clearTimer;this.cooldown=null;this.cooldownTimer=null;this.cooldownInvalid=false;this.disposed=false;this.resetBrowser=resetBrowser;this.recycleBrowser=recycleBrowser;this.resourceCheck=resourceCheck;this.resourceIntervalMs=resourceIntervalMs;this.runTimeoutMs=runTimeoutMs;this.killGraceMs=killGraceMs;this.resourceError=null;this.browserCleanupError=null;this.pendingCleanupId=null;this.store=store;this.browserUrl=browserUrl;this.executor=executor;this.enabled=enabled;this.queue=[];this.active=null;this.child=null;this.draining=false;this.blockedForLogin=null;this.queueOperation=Promise.resolve();this.queueSequence=Date.now();}
+  constructor(store,{browserUrl='http://127.0.0.1:9223',executor='codex',enabled=true,resetBrowser=resetBrowserPages,recycleBrowser=createBrowserRecycler(),resourceCheck=createResourceChecker(),exclusiveMode=null,resourceIntervalMs=2000,runTimeoutMs=45*60*1000,killGraceMs=3000,now=Date.now,setTimer=setTimeout,clearTimer=clearTimeout}={}){this.now=now;this.setTimer=setTimer;this.clearTimer=clearTimer;this.cooldown=null;this.cooldownTimer=null;this.cooldownInvalid=false;this.disposed=false;this.resetBrowser=resetBrowser;this.recycleBrowser=recycleBrowser;this.resourceCheck=resourceCheck;this.exclusiveMode=exclusiveMode;this.resourceIntervalMs=resourceIntervalMs;this.runTimeoutMs=runTimeoutMs;this.killGraceMs=killGraceMs;this.resourceError=null;this.browserCleanupError=null;this.pendingCleanupId=null;this.store=store;this.browserUrl=browserUrl;this.executor=executor;this.enabled=enabled;this.queue=[];this.active=null;this.child=null;this.draining=false;this.blockedForLogin=null;this.queueOperation=Promise.resolve();this.queueSequence=Date.now();}
   info(){return {activeId:this.active,blockedForLogin:this.blockedForLogin,queued:this.queue.length,browserCleanupError:this.browserCleanupError,resourceError:this.resourceError,cooldown:this.cooldown?structuredClone(this.cooldown):null};}
   dispose(){this.disposed=true;this.clearTimer(this.cooldownTimer);this.cooldownTimer=null;}
   armCooldown(){}
@@ -199,19 +199,39 @@ export class TaskRunner {
   async drain(){
     if(this.disposed)return;this.armCooldown();
     if(this.draining)return;this.draining=true;
-    try{while(this.queue.length&&!this.blockedForLogin&&!this.browserCleanupError&&!this.resourceError&&!this.cooldown){
-      const id=this.queue[0],problem=await this.checkResources('before');
-      if(this.queue[0]!==id)continue;
-      if(this.store.get(id)?.state!=='queued'){this.queue.shift();continue;}
-      if(problem){await this.pauseResources(id,problem);break;}
-      this.queue.shift();
-      this.active=id;try{await this.run(id);await this.maybeStartCooldown(id);}catch(error){if(!['cancelled','cancelling'].includes(this.store.get(id)?.state))await this.store.patch(id,{state:'failed',message:'任务未完成：'+error.message});}finally{try{await this.cleanupAfterTask(id);}finally{this.active=null;this.child=null;}}
-      if(this.store.get(id)?.state==='queued'&&!this.queue.includes(id)){
-        const pending=await this.store.patch(id,current=>current.state==='queued'&&this.cooldown?.taskId!==id?{queueOrder:++this.queueSequence}:{});
-        if(pending.state==='queued'){if(this.cooldown?.taskId===id)this.queue.unshift(id);else this.queue.push(id);}
+    const ready=()=>this.queue.length&&!this.blockedForLogin&&!this.browserCleanupError&&!this.resourceError&&!this.cooldown;
+    let exclusiveStarted=false;
+    try{
+      if(ready()&&this.exclusiveMode){
+        try{
+          exclusiveStarted=true;
+          await this.exclusiveMode(true);
+        }catch{
+          if(this.queue[0])await this.pauseResources(this.queue[0],'暂时无法切换到调研专用模式，队列已暂停');
+          return;
+        }
       }
-      if(this.store.get(id)?.state==='needs_login'||this.store.get(id)?.loginBarrier)this.blockedForLogin=id;
-    }}finally{this.draining=false;if(this.enabled&&this.queue.length&&!this.blockedForLogin&&!this.browserCleanupError&&!this.resourceError&&!this.cooldown)queueMicrotask(()=>void this.drain());}
+      while(ready()){
+        const id=this.queue[0],problem=await this.checkResources('before');
+        if(this.queue[0]!==id)continue;
+        if(this.store.get(id)?.state!=='queued'){this.queue.shift();continue;}
+        if(problem){await this.pauseResources(id,problem);break;}
+        this.queue.shift();
+        this.active=id;try{await this.run(id);await this.maybeStartCooldown(id);}catch(error){if(!['cancelled','cancelling'].includes(this.store.get(id)?.state))await this.store.patch(id,{state:'failed',message:'任务未完成：'+error.message});}finally{try{await this.cleanupAfterTask(id);}finally{this.active=null;this.child=null;}}
+        if(this.store.get(id)?.state==='queued'&&!this.queue.includes(id)){
+          const pending=await this.store.patch(id,current=>current.state==='queued'&&this.cooldown?.taskId!==id?{queueOrder:++this.queueSequence}:{});
+          if(pending.state==='queued'){if(this.cooldown?.taskId===id)this.queue.unshift(id);else this.queue.push(id);}
+        }
+        if(this.store.get(id)?.state==='needs_login'||this.store.get(id)?.loginBarrier)this.blockedForLogin=id;
+      }
+    }finally{
+      if(exclusiveStarted){
+        try{await this.exclusiveMode(false);}
+        catch(error){console.error('Listing 调研结束后恢复其他服务失败：'+error.message);}
+      }
+      this.draining=false;
+      if(this.enabled&&!this.disposed&&ready())queueMicrotask(()=>void this.drain());
+    }
   }
   async cleanupAfterTask(id){
     const task=this.store.get(id,{includeDeleted:true});
@@ -219,7 +239,9 @@ export class TaskRunner {
     if(!task||task.state==='needs_login'||task.loginBarrier)return;
     try{
       const result=await this.resetBrowser(this.browserUrl);
-      const recycle=await this.recycleBrowser({browserUrl:this.browserUrl});
+      const force=Boolean(this.exclusiveMode&&task.state==='completed');
+      const recycle=await this.recycleBrowser({browserUrl:this.browserUrl,force});
+      if(force&&!recycle.restarted)throw Error('专用浏览器未能在本张图片完成后重启');
       await this.store.patch(id,{browserCleanup:{status:'completed',closed:result.closed,recycle,at:new Date().toISOString()}},{includeDeleted:true});
       for(const task of this.store.list({includeDeleted:true}))if(task.id!==id&&task.browserCleanup?.status==='failed')await this.store.patch(task.id,{browserCleanup:{...task.browserCleanup,status:'resolved',resolvedAt:new Date().toISOString()}},{includeDeleted:true});
       this.browserCleanupError=null;this.pendingCleanupId=null;

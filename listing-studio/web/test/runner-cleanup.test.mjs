@@ -27,3 +27,32 @@ test('登录接管中的页面不执行浏览器进程回收',async t=>{
  r.run=id=>store.patch(id,{state:'needs_login',loginBarrier:true});await r.enqueue('image-001');await settled(r);
  assert.equal(browserAlive,true);assert.equal(r.info().blockedForLogin,'image-001');
 });
+
+test('独占模式在队列开始前暂停其他业务，每张图后重启浏览器，最后恢复',async t=>{
+ const store=await tasks(t),calls=[];
+ const r=new TaskRunner(store,{
+   exclusiveMode:async enabled=>calls.push(enabled?'pause services':'restore services'),
+   resourceCheck:async()=>null,
+   resetBrowser:async()=>({closed:1}),
+   recycleBrowser:async({force})=>{calls.push(force?'restart browser':'conditional browser');return {restarted:true}}
+ });
+ r.run=async id=>{calls.push(id);await store.patch(id,{state:'completed'})};
+ await r.enqueueMany(['image-001','image-002']);
+ await settled(r);
+ assert.deepEqual(calls,['pause services','image-001','restart browser','image-002','restart browser','restore services']);
+});
+
+test('独占模式遇到网站登录时恢复其他服务，并保留待处理页面',async t=>{
+ const store=await tasks(t),calls=[];
+ const r=new TaskRunner(store,{
+   exclusiveMode:async enabled=>calls.push(enabled?'pause services':'restore services'),
+   resourceCheck:async()=>null,
+   resetBrowser:async()=>assert.fail('登录页必须保留')
+ });
+ r.run=async id=>{await store.patch(id,{state:'needs_login',loginBarrier:true})};
+ await r.enqueueMany(['image-001','image-002']);
+ await settled(r);
+ assert.deepEqual(calls,['pause services','restore services']);
+ assert.equal(r.info().queued,1);
+ assert.equal(r.info().blockedForLogin,'image-001');
+});

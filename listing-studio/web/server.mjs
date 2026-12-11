@@ -32,12 +32,12 @@ async function readBody(req,maxBytes=64*1024){
 function publicTask(task){
   const {events,...rest}=task;return {...rest,events:events.slice(-20),counts:{competitors:task.result?.competitors?.length||0,keywords:task.result?.keywords?.length||0,titles:task.result?.titles?.length||0}};
 }
-export async function createApp({dataRoot=path.join(ROOT,'data','jobs'),basePath='/listing-app/',importExisting=true,runnerEnabled=true,browserUrl=BROWSER,browserWatchdogEnabled=runnerEnabled,keywordTranslator}={}){
+export async function createApp({dataRoot=path.join(ROOT,'data','jobs'),basePath='/listing-app/',importExisting=true,runnerEnabled=true,browserUrl=BROWSER,browserWatchdogEnabled=runnerEnabled,keywordTranslator,exclusiveMode}={}){
   if(!basePath.startsWith('/')||!basePath.endsWith('/'))throw new Error('basePath 必须以斜线起止');
   const store=await new TaskStore(dataRoot).init();
   const templates=await new TemplateStore(path.join(dataRoot,'templates.json')).init();
   if(importExisting)await importHistory(store,path.dirname(ROOT));
-  const runner=new TaskRunner(store,{browserUrl,enabled:false});
+  const runner=new TaskRunner(store,{browserUrl,enabled:false,exclusiveMode});
   const keywordTranslations=await new KeywordTranslationManager(store,keywordTranslator?{translate:keywordTranslator}:{}).init();
   const restarter=new TaskRestarter(store,runner);
   const keywordManager=new KeywordManager(store,runner);
@@ -190,6 +190,8 @@ export async function createApp({dataRoot=path.join(ROOT,'data','jobs'),basePath
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const runtimeFile=path.join(ROOT,'.runtime.json');let config;
   try{config=JSON.parse(await fs.readFile(runtimeFile,'utf8'));}catch{config={basePath:'/listing-app/'+randomBytes(16).toString('hex')+'/'};await fs.writeFile(runtimeFile,JSON.stringify(config),{mode:0o600});}
-  const app=await createApp({basePath:process.env.APP_BASE_PATH||config.basePath});
+  const exclusiveMode=process.env.LISTING_EXCLUSIVE_MODE==='1' ?
+    async enabled=>{await runFile('systemctl',[enabled?'start':'stop','listing-exclusive.service'],{timeout:110000,maxBuffer:16384});} : null;
+  const app=await createApp({basePath:process.env.APP_BASE_PATH||config.basePath,exclusiveMode});
   app.server.listen(Number(process.env.PORT||7350),'127.0.0.1',()=>console.log('Listing Studio 已启动于本机7350端口'));
 }

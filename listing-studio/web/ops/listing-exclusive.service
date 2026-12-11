@@ -1,0 +1,15 @@
+[Unit]
+Description=Listing Studio temporary exclusive research mode
+BindsTo=listing-web.service
+After=listing-web.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+UMask=0077
+StateDirectory=listing-exclusive
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /root/ClawChatProjects/listing/web/ops/listing-exclusive.py pause
+ExecStopPost=/usr/bin/python3 /root/ClawChatProjects/listing/web/ops/listing-exclusive.py restore
+TimeoutStartSec=100
+TimeoutStopSec=100

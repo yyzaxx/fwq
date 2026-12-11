@@ -1,0 +1,17 @@
+location = /bili {
+    return 308 /bili/;
+}
+location ^~ /bili/ {
+    if ($buddy2api_bad_origin) { return 403; }
+    if ($bili_management_cross_site) { return 403; }
+    proxy_pass http://127.0.0.1:8788/;
+    proxy_http_version 1.1;
+    proxy_set_header Host 127.0.0.1:8788;
+    proxy_set_header Origin "";
+    proxy_set_header Authorization "";
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_read_timeout 120s;
+    proxy_cookie_path / /bili/;
+    proxy_cookie_flags bili_web secure;
+}

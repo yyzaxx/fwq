@@ -8,6 +8,7 @@ const { collectSummaries, prepareSummaryQueue } = require('../src/summaries.cjs'
 const { previewExpiredReposts, cleanupExpiredReposts } = require('../src/cleanup.cjs');
 const { cleanupExpiredFollows } = require('../src/follow-cleanup.cjs');
 const { DynamicDeletion } = require('../src/dynamic-deletion.cjs');
+const { ManualUnfollow } = require('../src/manual-unfollow.cjs');
 const { refreshWins, readWins } = require('../src/win-stats.cjs');
 const project = path.resolve(__dirname, '..');
 
@@ -30,8 +31,10 @@ function createWebServer(options = {}) {
     const manager = new EngineManager(path.join(dataDir, 'logs'));
     const clients = new Set(), token = crypto.randomBytes(32).toString('hex');
     const deletion = new DynamicDeletion(runtime, () => settings, options.dynamicOptions || {});
+    const unfollow = new ManualUnfollow(runtime, () => settings, options.unfollowOptions || {});
+    let managementPort = null;
     let background = null;
-    let prep = null, qrImage = '', lastQr = '', output = '', port = 0;
+    let prep = null, qrImage = '', lastQr = '', output = '';
     const proc = () => prep ? { running: true, action: prep.action, startedAt: prep.startedAt } : manager.getState();
     const state = () => ({ rootDir: dataDir, runtimeDir: runtime, settings, engine: validateEngine(settings.enginePath),
         account: accountStatus(runtime), process: proc(), version: '1.0.0 Web',
@@ -101,17 +104,24 @@ function createWebServer(options = {}) {
         for await (const chunk of req) { text += chunk; if (Buffer.byteLength(text) > 65536) throw new Error('请求过大'); }
         return text ? JSON.parse(text) : {};
     }
-    const server = http.createServer(async (req, res) => {
+    async function handleRequest(req, res) {
         res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'");
         const host = req.headers.host;
-        if (![ `127.0.0.1:${port}`, `localhost:${port}` ].includes(host) || (req.headers.origin && req.headers.origin !== `http://${host}`)) return json(res, 403, { error: '拒绝非本机或跨站请求' });
+        const localPort = req.socket.localPort;
+        const canManageFollows = localPort === managementPort;
+        if (![ `127.0.0.1:${localPort}`, `localhost:${localPort}` ].includes(host) || (req.headers.origin && req.headers.origin !== `http://${host}`)) return json(res, 403, { error: '拒绝非本机或跨站请求' });
         try {
             if (!req.url.startsWith('/') || req.url.startsWith('//') || req.url.includes('\\')) return json(res, 400, { error: '无效请求路径' });
             const url = new URL(req.url, `http://${host}`);
+            if (url.pathname.startsWith('/api/unfollow/') && !canManageFollows) {
+                return json(res, 403, { error: '请在 HTTPS 管理入口使用批量取关' });
+            }
+            if (req.method === 'GET' && url.pathname === '/api/unfollow/status') return json(res, 200, unfollow.getState());
             if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
                 res.setHeader('Set-Cookie', `bili_web=${token}; HttpOnly; SameSite=Strict; Path=/`);
-                return json(res, 200, { ...state(), webToken: token, qrImage, output });
+                return json(res, 200, { ...state(), webToken: token, qrImage, output, canManageFollows,
+                    unfollowManagementUrl: options.unfollowManagementUrl || '' });
             }
             if (req.method === 'GET' && url.pathname === '/api/dynamics/status') return json(res, 200, deletion.getState());
             if (req.method === 'GET' && url.pathname === '/api/events') {
@@ -137,6 +147,7 @@ function createWebServer(options = {}) {
                 }
                 if (url.pathname === '/api/run') { await preemptStats(); return json(res, 200, await run(input.action)); }
                 if (url.pathname === '/api/stop') {
+                    if (prep?.action.startsWith('unfollow-') && !canManageFollows) return json(res, 403, { error: '请在管理入口停止取关任务' });
                     if (prep) prep.controller.abort(new Error('已取消任务')); else await manager.stop();
                     return json(res, 200, true);
                 }
@@ -157,7 +168,26 @@ function createWebServer(options = {}) {
                     if (!preview.canExecute || preview.previewId !== input.previewId || preview.uid !== String(settings.uid) || preview.dryRun !== Boolean(settings.dryRun)) throw new Error('预览已失效或设置已变化，请重新预览');
                     return json(res, 202, startBackground(params => deletion.execute(input.previewId, params), 'dynamic-delete'));
                 }
-                if (url.pathname === '/api/wins/refresh') return json(res, 202, startWinRefresh());
+                if (url.pathname === '/api/unfollow/preview') {
+                    await preemptStats();
+                    return json(res, 202, startBackground(params => unfollow.preview(params), 'unfollow-preview'));
+                }
+                if (url.pathname === '/api/unfollow/stop') {
+                    if (prep?.action.startsWith('unfollow-')) prep.controller.abort(new Error('已停止批量取关'));
+                    return json(res, 200, unfollow.getState());
+                }
+                if (url.pathname === '/api/unfollow/execute') {
+                    await preemptStats(); idle();
+                    const view = unfollow.getState();
+                    if (!view.previewId || view.previewId !== input.previewId || !view.count || view.dryRun !== (settings.dryRun !== false)) {
+                        throw new Error('取关预览已失效，请重新读取名单');
+                    }
+                    return json(res, 202, startBackground(params => unfollow.execute(input.previewId, params), 'unfollow-execute'));
+                }
+                if (url.pathname === '/api/wins/refresh') {
+                    if (input.manual !== true) return json(res, 400, { error: '请刷新页面后点击「更新统计」' });
+                    return json(res, 202, startWinRefresh());
+                }
                 if (url.pathname === '/api/path') {
                     const paths = { root: dataDir, data: dataDir, logs: path.join(dataDir, 'logs'), engine: settings.enginePath, config: path.join(runtime, 'my_config.js') };
                     if (!paths[input.target]) throw new Error('未知目录'); return json(res, 200, { path: paths[input.target] });
@@ -177,24 +207,39 @@ function createWebServer(options = {}) {
                 .replace('EXE 只包含桌面界面。', 'Web 版由本机 Node.js 服务运行。').replace('绿色版数据', 'Web 版数据');
             res.writeHead(200, { 'Content-Type': `${asset[1]}; charset=utf-8` }); res.end(content);
         } catch (error) { json(res, 400, { error: sanitizeLog(error.message) }); }
-    });
+    }
+    const server = http.createServer(handleRequest);
+    const management = http.createServer(handleRequest);
+    function listen(server, requestedPort, onListen) {
+        return new Promise((resolve, reject) => {
+            server.once('error', reject);
+            server.listen(requestedPort, '127.0.0.1', () => {
+                const bound = server.address().port;
+                onListen?.(bound);
+                resolve(`http://127.0.0.1:${bound}`);
+            });
+        });
+    }
     return {
         state,
-        listen: (requestedPort = 8787) => new Promise((resolve, reject) => {
-            server.once('error', reject); server.listen(requestedPort, '127.0.0.1', () => { port = server.address().port; resolve(`http://127.0.0.1:${port}`); });
-        }),
+        listen: (requestedPort = 8787) => listen(server, requestedPort),
+        listenManagement: requestedPort => listen(management, requestedPort, bound => { managementPort = bound; }),
         close: async () => {
             prep?.controller.abort(new Error('服务关闭'));
             await background;
             if (manager.getState().running) { const finished = new Promise(resolve => manager.once('finished', resolve)); await manager.stop(); await finished; }
             for (const client of clients) client.end();
-            await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
+            await Promise.all([server, management].filter(listener => listener.listening).map(listener =>
+                new Promise(resolve => { listener.close(resolve); listener.closeAllConnections(); })));
         }
     };
 }
 if (require.main === module) {
-    const web = createWebServer(); const requested = Number(process.env.BILI_WEB_PORT || 8787);
-    web.listen(requested).then(url => console.log(`Bili Lottery Web ready: ${url}`)).catch(e => { console.error(e.message); process.exitCode = 1; });
+    const web = createWebServer({ unfollowManagementUrl: process.env.BILI_MANAGEMENT_URL });
+    const listeners = [web.listen(Number(process.env.BILI_WEB_PORT || 8787))];
+    if (process.env.BILI_MANAGEMENT_PORT) listeners.push(web.listenManagement(Number(process.env.BILI_MANAGEMENT_PORT)));
+    Promise.all(listeners).then(urls => console.log(`Bili Lottery Web ready: ${urls.join(', ')}`))
+        .catch(async error => { console.error(error.message); await web.close(); process.exitCode = 1; });
     for (const signal of ['SIGINT','SIGTERM']) process.on(signal, () => web.close().then(() => process.exit(0)));
 }
 module.exports = { createWebServer };
